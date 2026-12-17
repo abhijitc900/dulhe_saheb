@@ -1,0 +1,329 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Edit, Trash2, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
+
+interface Color {
+  _id: string;
+  name: string;
+  hexCode: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export default function ColorsManagement() {
+  const [colors, setColors] = useState<Color[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingColor, setEditingColor] = useState<Color | null>(null);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [limit] = useState(10);
+  const [pagination, setPagination] = useState({
+    total: 0,
+    pages: 0,
+    page: 1,
+    limit: 10
+  });
+
+  const [formData, setFormData] = useState({
+    name: "",
+    hexCode: "#000000",
+    isActive: true,
+  });
+
+  useEffect(() => {
+    fetchColors();
+  }, [search, page]);
+
+  const fetchColors = async () => {
+    try {
+      const params = new URLSearchParams({
+        page: page.toString(),
+        limit: limit.toString(),
+        ...(search && { search })
+      });
+      
+      const res = await fetch(`/api/colors?${params}`);
+      const result = await res.json();
+      if (result.success) {
+        setColors(result.data);
+        setPagination(result.pagination);
+      } else {
+        toast.error("Failed to fetch colors");
+      }
+    } catch {
+      toast.error("Error fetching colors");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    try {
+      const url = editingColor
+        ? `/api/colors/${editingColor._id}`
+        : "/api/colors";
+      const method = editingColor ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(formData),
+      });
+
+      const result = await res.json();
+
+      if (result.success) {
+        toast.success(
+          editingColor
+            ? "Color updated successfully"
+            : "Color created successfully"
+        );
+        setIsDialogOpen(false);
+        setEditingColor(null);
+        resetForm();
+        fetchColors();
+      } else {
+        toast.error(result.error || "Failed to save color");
+      }
+    } catch {
+      toast.error("Error saving color");
+    }
+  };
+
+  const handleEdit = (color: Color) => {
+    setEditingColor(color);
+    setFormData({
+      name: color.name,
+      hexCode: color.hexCode || "#000000",
+      isActive: color.isActive,
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleDelete = async (colorId: string) => {
+    if (!confirm("Are you sure you want to delete this color?")) return;
+
+    try {
+      const res = await fetch(`/api/colors/${colorId}`, {
+        method: "DELETE",
+      });
+
+      const result = await res.json();
+
+      if (result.success) {
+        toast.success("Color deleted successfully");
+        fetchColors();
+      } else {
+        toast.error(result.error || "Failed to delete color");
+      }
+    } catch {
+      toast.error("Error deleting color");
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      name: "",
+      hexCode: "#000000",
+      isActive: true,
+    });
+  };
+
+  if (loading) {
+    return <div className="flex justify-center p-8">Loading...</div>;
+  }
+
+  return (
+    <div className="rounded-sm border bg-white shadow">
+      {/* Header */}
+      <div className="border-b px-6 py-4 flex justify-between items-center">
+        <h3 className="font-medium">Colors Management</h3>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button
+              onClick={() => {
+                setEditingColor(null);
+                resetForm();
+              }}
+              className="flex items-center gap-2"
+            >
+              <Plus className="h-4 w-4" />
+              Add Color
+            </Button>
+          </DialogTrigger>
+
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>
+                {editingColor ? "Edit Color" : "Add New Color"}
+              </DialogTitle>
+            </DialogHeader>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Name */}
+              <div>
+                <Label>Name *</Label>
+                <Input
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              {/* 🎨 Color Picker */}
+              <div>
+                <Label>Color *</Label>
+
+                <div className="flex items-center gap-3">
+                  {/* Palette */}
+                  <Input
+                    type="color"
+                    value={formData.hexCode}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        hexCode: e.target.value,
+                      })
+                    }
+                    className="w-14 h-10 p-1 cursor-pointer"
+                  />
+
+                  {/* Hex Input */}
+                  <Input
+                    value={formData.hexCode}
+                    onChange={(e) => {
+                      let value = e.target.value;
+                      if (!value.startsWith("#")) value = "#" + value;
+                      setFormData({ ...formData, hexCode: value });
+                    }}
+                    placeholder="#RRGGBB"
+                    required
+                  />
+                </div>
+
+                {/* Preview */}
+                <div className="mt-2 flex items-center gap-2">
+                  <div
+                    className="w-6 h-6 rounded border"
+                    style={{ backgroundColor: formData.hexCode }}
+                  />
+                  <span className="text-sm text-gray-500">Preview</span>
+                </div>
+              </div>
+
+              {/* Status */}
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={formData.isActive}
+                  onCheckedChange={(v) =>
+                    setFormData({ ...formData, isActive: v })
+                  }
+                />
+                <Label>Active</Label>
+              </div>
+
+              {/* Actions */}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">
+                  {editingColor ? "Update" : "Create"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Table */}
+      <div className="p-6">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Hex</TableHead>
+              <TableHead>Preview</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+
+          <TableBody>
+            {colors.map((color) => (
+              <TableRow key={color._id}>
+                <TableCell className="font-medium">
+                  {color.name}
+                </TableCell>
+                <TableCell>{color.hexCode}</TableCell>
+                <TableCell>
+                  <div
+                    className="w-6 h-6 rounded border"
+                    style={{ backgroundColor: color.hexCode }}
+                  />
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={color.isActive ? "default" : "secondary"}
+                  >
+                    {color.isActive ? "Active" : "Inactive"}
+                  </Badge>
+                </TableCell>
+                <TableCell className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleEdit(color)}
+                  >
+                    <Edit className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleDelete(color._id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
